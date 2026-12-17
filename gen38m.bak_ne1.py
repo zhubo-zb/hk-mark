@@ -1,0 +1,22 @@
+import os
+
+os.environ.setdefault('CAP', '38')
+os.environ.setdefault('TRIM', '37')
+os.environ.setdefault('NS', '1.0')
+os.environ.setdefault('KS', '40')
+os.environ.setdefault('BZ', '0.0')
+os.environ.setdefault('RZ1', '0.0')
+os.environ.setdefault('RZ2', '0.0')
+os.environ.setdefault('BT', '0.0')
+os.environ.setdefault('RT1', '0.0')
+os.environ.setdefault('RT2', '0.0')
+os.environ.setdefault('HD', '0')
+os.environ.setdefault('WN2', '0.6')
+os.environ.setdefault('WNP', '0.3')
+os.environ.setdefault('PNA', '0')
+os.environ.setdefault('PADN', '38')
+os.environ.setdefault('OUT', 'm38_auto.json')
+os.environ.setdefault('STATE_OUT', 'recs38_state.json')
+os.environ.setdefault('ROLL_OUT', 'roll38_auto.json')
+
+exec(open('genN.py').read())

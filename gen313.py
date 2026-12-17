@@ -1,0 +1,107 @@
+import json
+from collections import defaultdict
+exec(open('gen224.py').read().split('def pick_f')[0])
+dr=json.load(open('ao_draws.json'))
+
+import json as _j
+_hk=_j.load(open('hk_draws.json'));HKD={x['date']:x['sp'] for x in _hk}
+
+if recs[-1]['p']!=349:
+    recs.append(dict(d='2026-12-15',p=349,pos=1,hs=13,a=48,pa=23,sg=9))
+print('recs',len(recs),'dr',len(dr))
+def seg_of2(c):
+    for i,(a,b) in enumerate(SEG):
+        if a<=c<=b: return i
+def rk(d):
+    cs=sorted(d,key=lambda c:d[c],reverse=True)
+    return {c:(len(d)-i)/len(d) for i,c in enumerate(cs)}
+def ctab(idx,k=50,win=None):
+    tp=defaultdict(lambda: defaultdict(float));tn=defaultdict(float)
+    lo=0 if win is None else max(0,idx-win)
+    for j in range(lo,idx):
+        rr=recs[j];tp[rr['pos']][rr['a']]+=1.0;tn[rr['pos']]+=1.0
+    out={}
+    for p in range(1,7):
+        N=tn[p] or 1
+        sm={s:sum(tp[p][c] for c in range(SEG[s][0],SEG[s][1]+1))/len(range(SEG[s][0],SEG[s][1]+1))/N for s in range(10)}
+        out[p]={c:(tp[p][c]+k*sm[seg_of2(c)])/(N+k) for c in range(1,50)}
+    return out
+K=80;FW=300;BURN=300;BLK=50;WREP=0.9;W=(0.40,0.30,0.30)
+LAG=[(4,0.65),(3,0.325),(5,0.1625)]
+WN2=0.4;WN2PM=0.2;WC0=0.09;WC3=-0.09;MW=10;WN1=0.2;WN5=0.2
+PJJ={1:[0,2,3,9],2:[0,1,7,9],3:[4,5,7,3],4:[0,2,6,8],5:[2,3,4,9],6:[0,4,6,7]}
+_PX={4:[1,2,3,8],5:[2,4,7,8],6:[4,6,7,8]}
+out=[];cur_s=0;CA=CB=CC=F=Rr=L1=None
+for i,r in enumerate(recs):
+    if i>=BURN and (i-BURN)%BLK==0:
+        CA=ctab(i,K);CB=ctab(i,K,1600);CC=ctab(i,K,800)
+        rg=defaultdict(lambda: defaultdict(float));gn=defaultdict(float)
+        for j in range(i):
+            rr=recs[j];rg[rr['hs']//10][rr['sg']]+=1.0;gn[rr['hs']//10]+=1.0
+        Rr={g:{s:rg[g][s]/gn[g] for s in range(10)} for g in range(5)}
+        rs=defaultdict(float);tt=0.0
+        for j in range(max(0,i-1600),i): rs[recs[j]['sg']]+=1.0; tt+=1.0
+        Rr={g:{s:(0.3*rs[s]/tt+0.7*(rg[g][s]/gn[g])) for s in range(10)} for g in range(5)}
+        Fc=defaultdict(int)
+        for j in range(max(0,i-FW),i):
+            for c in dr[j]['nums']:Fc[c]+=1
+        m=sum(Fc.values())/49 or 1;F={c:Fc.get(c,0)/m for c in range(1,50)}
+        L1=set(dr[i-1]['nums'])
+    if i<BURN: continue
+    pos=r['pos'];g=r['hs']//10
+    if pos<=3 and g>=3 and r['hs']%10<=4: sel=[0,1,8,9]
+    elif pos>=5: sel=list(_PX[pos]) if pos in _PX else list(ns['POSPOOL'][pos])
+    else:
+        base=list(PJJ[pos]);order=sorted(range(10),key=lambda s:-Rr[g][s]);low=min(base,key=lambda s:Rr[g][s]);t=order[0]
+        sel=base if (pos==3 or t in base) else [t if s==low else s for s in base]
+    if cur_s>=2 and 5 not in sel and len(sel)>=4:
+        _hi=max(sel,key=lambda s:sum(CA[pos][c] for c in range(SEG[s][0],SEG[s][1]+1))); sel=[(5 if s==_hi else s) for s in sel]
+    allc=codes(sel)
+    rA=rk({c:CA[pos][c] for c in range(1,50)});rB=rk({c:CB[pos][c] for c in range(1,50)})
+    rC=rk({c:CC[pos][c] for c in range(1,50)});rF=rk({c:F[c] for c in range(1,50)})
+    LP={dr[i-k2]['sp']:w for k2,w in LAG if i>=k2}
+    NM=dr[i-1]['nums']
+    cnt=defaultdict(int)
+    for j in range(max(0,i-MW),i):
+        for c in dr[j]['nums']: cnt[c]+=1
+        cnt[dr[j]['sp']]+=1
+    mm=max(1,MW*7/49)
+    def sc(c):
+        _w=(0.7,0.2,0.1) if pos>=3 else (W[0],W[1],W[2])
+        v=_w[0]*rA[c]+_w[1]*rB[c]+_w[2]*rC[c]+rF[c]
+        if c in L1: v-=WREP*rA[c]
+        if c in LP: v-=LP[c]*rA[c]
+        if c==NM[1]: v+=WN2*rF[c]
+        elif abs(c-NM[1])==1: v+=WN2PM*rF[c]
+        if c==NM[0]: v+=WN1*rF[c]
+        if c==NM[4]: v+=WN5*rF[c]
+        n=cnt[c]
+        v+= WC0 if n==0 else (WC3 if n>=3 else 0.0)
+        pass
+        _d0=min(abs(c-dr[i-1]['sp']),49-abs(c-dr[i-1]['sp']))
+        if _d0==1: v-=0.20*rA[c]
+        _hs=HKD.get(r['d'])
+        if _hs:
+            _dh=min(abs(c-_hs),49-abs(c-_hs))
+            if _dh==1: v-=0.20*rA[c]
+        return -v
+    orderd=sorted(allc,key=sc)
+    if cur_s>=2:
+        _s5=sorted([c for c in range(25,30) if c in set(allc)],key=lambda x:-CA[pos][x])[:2]
+        _rest=[c for c in orderd if c not in set(_s5)]
+        orderd=_s5+_rest
+    cd=list(orderd[:11])
+    cand=orderd[11:15]
+    cand.sort(key=lambda c: cnt[c])
+    cd+=cand[:3];cd=sorted(cd)
+    if cur_s>=2: cd=rescue_v(r,cd,3+cur_s)
+    hh=r['a'] in cd
+    out.append((r,sel,cd,hh));cur_s=0 if hh else cur_s+1
+print('样本%d 命中%d %.2f%% 净%+d'%(len(out),sum(x[3] for x in out),100*sum(x[3] for x in out)/len(out),
+      sum((47-len(cd)) if h else -len(cd) for r,_,cd,h in out)))
+json.dump([{'d':r['d'],'p':r['p'],'pos':r['pos'],'hs':r['hs'],'a':r['a'],'cd':cd,'hit':h} for r,_,cd,h in out],open('roll_final31.json','w'))
+for k in range(4,7):
+    sub=[x for x in out if x[0]['pos']==k]
+    print('pos%d %d/%d %.1f%%'%(k,sum(x[3] for x in sub),len(sub),100*sum(x[3] for x in sub)/len(sub)))
+s26=[x for x in out if x[0]['d']>'2026-01-01']
+print('2026 %d/%d %.2f%%'%(sum(x[3] for x in s26),len(s26),100*sum(x[3] for x in s26)/len(s26)))

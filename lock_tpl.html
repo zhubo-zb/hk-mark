@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>需要密码</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+background:#14101f;color:#e8e4f2;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+.box{width:min(420px,92vw);padding:26px 22px;border-radius:18px;background:#1e1830;border:1px solid #332a4d;
+box-shadow:0 12px 40px rgba(0,0,0,.45)}
+h1{font-size:19px;margin:0 0 6px;letter-spacing:1px}
+p{font-size:13px;line-height:1.6;color:#a9a2c4;margin:0 0 18px}
+input{width:100%;padding:13px 14px;font-size:16px;border-radius:11px;border:1px solid #3d3360;
+background:#14101f;color:#fff;outline:none}
+input:focus{border-color:#8c6ef0}
+button{width:100%;margin-top:12px;padding:13px;font-size:16px;font-weight:600;border:0;border-radius:11px;
+background:linear-gradient(135deg,#7b5cff,#a06bff);color:#fff;cursor:pointer}
+button:active{opacity:.85}
+.err{color:#ff8a8a;font-size:13px;margin-top:10px;min-height:18px}
+.foot{font-size:11px;color:#6f688c;margin-top:14px;text-align:center}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>访问受限</h1>
+  <p>这个页面已加密，请输入访问密码。</p>
+  <input id="pw" type="password" placeholder="访问密码" autocomplete="current-password" autocapitalize="off" spellcheck="false">
+  <button id="go">进入</button>
+  <div class="err" id="err"></div>
+  <div class="foot">密码错误或忘记密码都无法查看内容</div>
+</div>
+<script>
+var B64="__B64__";
+function b64u(s){var r=atob(s),u=new Uint8Array(r.length);for(var i=0;i<r.length;i++)u[i]=r.charCodeAt(i);return u;}
+function msg(t){document.getElementById('err').textContent=t||'';}
+async function unlock(pw){
+  try{
+    var blob=b64u(B64);
+    var salt=blob.slice(0,16), iv=blob.slice(16,28), data=blob.slice(28);
+    var enc=new TextEncoder();
+    var base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
+    var bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:salt,iterations:100000,hash:'SHA-256'},base,256);
+    var key=await crypto.subtle.importKey('raw',bits,'AES-GCM',false,['decrypt']);
+    var plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:iv},key,data);
+    var html=new TextDecoder('utf-8').decode(plain);
+    document.open();
+    document.write(html);
+    document.close();
+  }catch(e){
+    msg('密码不对，或浏览器不支持解密');
+  }
+}
+var btn=document.getElementById('go'), inp=document.getElementById('pw');
+inp.addEventListener('keydown',function(e){if(e.key==='Enter')btn.click();});
+btn.addEventListener('click',function(){
+  var v=inp.value.trim();
+  if(!v){msg('请先输入密码');return;}
+  msg('解密中…');
+  try{sessionStorage.setItem('hkmark_pw',v);}catch(e){}
+  unlock(v);
+});
+(function(){
+  var saved=null;
+  try{saved=sessionStorage.getItem('hkmark_pw');}catch(e){}
+  if(saved){inp.value=saved;unlock(saved);}
+})();
+</script>
+</body>
+</HTML>
